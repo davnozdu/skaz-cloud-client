@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import { createClient as createPortableClient } from "./client.mjs";
 
-export { CloudError, fileFingerprint, fingerprint, paragraphFingerprint } from "./client.mjs";
+export { CloudError, fileFingerprint, fingerprint, newParticipantToken, paragraphFingerprint } from "./client.mjs";
 const compress = promisify(gzip);
 
 export function createClient(options) {

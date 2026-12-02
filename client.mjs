@@ -93,6 +93,11 @@ function revisionPath(book, revision) {
     return `/v1/books/${book}/revisions/${revision}`;
 }
 
+export function newParticipantToken() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(32)),
+        byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export class CloudError extends Error {
     constructor(status) {
         super(`Skaz Cloud returned HTTP ${status}`);
@@ -122,6 +127,16 @@ export function createClient({
         if (missing && response.status === 404) return null;
         if (!response.ok) throw new CloudError(response.status);
         return response;
+    }
+
+    async function enroll(signal) {
+        return (await request("/v1/participants/self", { method: "PUT", signal })).json();
+    }
+
+    async function rotate(nextToken, signal) {
+        if (typeof nextToken !== "string" || !hash.test(nextToken)) throw new TypeError("Invalid replacement token");
+        return (await request("/v1/participants/rotate", { method: "PUT", signal,
+            headers: { "X-Skaz-Next-Token": nextToken } })).json();
     }
 
     async function getBook(book, signal) {
@@ -238,5 +253,5 @@ export function createClient({
             throw error;
         }
     }
-    return { getBook, download, submit, vote, contribute };
+    return { enroll, rotate, getBook, download, submit, vote, contribute };
 }

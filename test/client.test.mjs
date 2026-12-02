@@ -90,3 +90,22 @@ test("an unsupported changed layer cannot be voted through by an older reader", 
     assert.deepEqual(await client.contribute({ enabled: true, sections, wanted: ["text"], compare: () => assert.fail() }),
         { status: "unsupported" });
 });
+
+test("participant enrollment and rotation pass separate credentials", async () => {
+    const { newParticipantToken } = await import("../client.mjs");
+    const replacement = newParticipantToken();
+    const seen = [];
+    const client = createClient({ token, fetch: async (url, opts) => {
+        assert.equal(opts.headers.Authorization, "Bearer " + token);
+        assert.equal(opts.method, "PUT");
+        seen.push([url.pathname, opts.headers["X-Skaz-Next-Token"]]);
+        return Response.json({ ok: true });
+    } });
+    assert.match(replacement, /^[a-f0-9]{64}$/);
+    await client.enroll();
+    await client.rotate(replacement);
+    assert.deepEqual(seen, [
+        ["/v1/participants/self", undefined],
+        ["/v1/participants/rotate", replacement],
+    ]);
+});
