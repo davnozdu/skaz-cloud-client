@@ -1,13 +1,13 @@
 # Skaz Cloud Client
 
-Публичный JavaScript-модуль и [протокол](PROTOCOL.md) для подключения сторонних читалок к общей базе разметки Skaz. Протокол можно реализовать напрямую в Kotlin, Swift или другом языке. Серверный пилот работает по HTTPS. Для доступа нужен отдельный Bearer-токен участника, который пока выдаётся оператором сервиса.
+Публичный JavaScript-модуль и [протокол](PROTOCOL.md) для подключения сторонних читалок к общей базе разметки Skaz. Протокол можно реализовать напрямую в Kotlin, Swift или другом языке. Серверный пилот работает по HTTPS. Для доступа нужен отдельный Bearer-токен участника, который для пилота выдаёт оператор сервиса после принятия условий участия.
 
 ## Подключение
 
 На Node.js 22+:
 
 ```sh
-npm install github:davnozdu/skaz-cloud-client
+npm install https://codeload.github.com/davnozdu/skaz-cloud-client/tar.gz/refs/tags/v0.1.0
 ```
 
 ```js
@@ -34,6 +34,7 @@ const result = await cloud.contribute({
     sections,
     layers: newlyPreparedShareableLayers, // либо undefined при простом открытии книги
     compare: compareWithOnDeviceEvaluator, // либо undefined, если арбитр недоступен
+    wanted: ["text", "dialogue"], // типы слоёв, которые арбитр умеет оценивать
     signal: controller.signal,
 });
 ```
