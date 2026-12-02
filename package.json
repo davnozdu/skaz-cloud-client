@@ -1,0 +1,24 @@
+{
+  "name": "@skaz-cloud/client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Skaz Cloud client and reader integration protocol",
+  "type": "module",
+  "exports": {
+    ".": {
+      "node": "./node.mjs",
+      "default": "./client.mjs"
+    },
+    "./metadata": {
+      "types": "./metadata.d.mts",
+      "default": "./metadata.mjs"
+    }
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

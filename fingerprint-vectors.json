@@ -1,0 +1,107 @@
+[
+  {
+    "name": "same-text",
+    "sections": [
+      [
+        "Ещё книга.\nГлава"
+      ],
+      [
+        "— Стой!"
+      ]
+    ],
+    "sha256": "5d9e4494f1fc535126c41f7b2dc7ad0f08aec17568e80f140a83cd93b04db640"
+  },
+  {
+    "name": "same-text-crlf-nfd",
+    "sections": [
+      [
+        "Ещё книга.\r\nГлава"
+      ],
+      [
+        "— Стой!"
+      ]
+    ],
+    "sha256": "5d9e4494f1fc535126c41f7b2dc7ad0f08aec17568e80f140a83cd93b04db640"
+  },
+  {
+    "name": "changed-dialogue",
+    "sections": [
+      [
+        "Ещё книга.\nГлава"
+      ],
+      [
+        "— Стой?"
+      ]
+    ],
+    "sha256": "2dfe9371b0eb6f2f4a0cfea8049163f69e49c2cf84325a596755ae674410eed4"
+  },
+  {
+    "name": "different-section-boundary",
+    "sections": [
+      [
+        "Ещё книга.\nГлава",
+        "— Стой!"
+      ]
+    ],
+    "sha256": "c62b25f14d1ab9d5565a415a9b73a606a166e110c02d6b870693d0528b28d4d0"
+  },
+  {
+    "name": "different-paragraph-boundary",
+    "sections": [
+      [
+        "Ещё книга.",
+        "Глава"
+      ],
+      [
+        "— Стой!"
+      ]
+    ],
+    "sha256": "180459a28a9e8716cb7a96c1f24f3f6f57d9bd317a39051b5d638e5dc0ccab06"
+  },
+  {
+    "name": "word-boundary",
+    "sections": [
+      [
+        "Пока пусть."
+      ]
+    ],
+    "sha256": "e591be5e7eddb9650ff2fd0444694815fadde2442d6c66f6402443ffe2908309"
+  },
+  {
+    "name": "different-word-boundary",
+    "sections": [
+      [
+        "Покапусть."
+      ]
+    ],
+    "sha256": "02138872d3b4d4bb075ff584b55c8ceff818c4ce864cb080102c8444e2eb83be"
+  },
+  {
+    "name": "yo",
+    "sections": [
+      [
+        "Всё."
+      ]
+    ],
+    "sha256": "15fd33961045739f3f5e1b764ffe125a151eb9855605739a416cd56ac4c0c355"
+  },
+  {
+    "name": "different-yo",
+    "sections": [
+      [
+        "Все."
+      ]
+    ],
+    "sha256": "c6ed790e64a8b0d40b159f06463406b4476704c21206927f19ff18a22413a0b1"
+  },
+  {
+    "name": "unicode",
+    "sections": [
+      [
+        "Глава № 1",
+        "«😀»\\ \t \u0001"
+      ]
+    ],
+    "sha256": "ab8e0db294af1398ad145cc60a06fa597f4208483145c1bf5ed6d4534d69f8d4"
+  }
+]

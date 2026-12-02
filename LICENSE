@@ -1,0 +1,39 @@
+Skaz Cloud Client and Integration License 1.0
+
+This license covers the client source and documentation in this repository.
+The official Skaz Cloud service is the Skaz community database operated by
+the project at skaz-cloud.davnozdu.workers.dev or a published successor.
+
+Permission is granted, without a license fee, to use, copy, modify, and
+distribute these materials, including in commercial and proprietary readers,
+provided that copies of these materials retain this license. This permission
+does not require publishing the reader's own source code.
+
+Reciprocal participation. When integrating with the official service, you
+must provide an informed opt-in covering downloads, contributions, and
+on-device checks. While participation is enabled, your integration must:
+
+1. Automatically offer the service compatible, newly prepared annotation
+   packages or layers produced in the ordinary use of the reader, when
+   authorized to share them and when connectivity and device settings permit.
+2. Run supported comparison checks on available candidates when the relevant
+   book and a suitable local evaluator are available. Submit the real outcome,
+   and abstain when the evaluator cannot make a confident determination.
+3. Respect protocol limits, retries, withdrawals of consent, and verdict
+   eligibility. Do not impersonate participants, fabricate votes, send a
+   book or audio into the annotation store, or redistribute service keys.
+
+An integration may defer work for battery, network, or device constraints
+and skip data it has no right to share. It does not have to generate
+annotations that the reader would not otherwise prepare or evaluate layers
+it cannot reliably judge. Participation stops when the user turns it off.
+Providing a download-only mode for the official service does not satisfy this
+license. This condition applies to use of the official service, including
+an independent protocol implementation that accepts these access terms.
+It does not apply to use of these materials with a self-hosted service.
+
+THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE
+AND NON-INFRINGEMENT. TO THE EXTENT PERMITTED BY LAW, IN NO EVENT SHALL THE
+LICENSOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM
+THE MATERIALS OR THEIR USE.

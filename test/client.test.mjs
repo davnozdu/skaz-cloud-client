@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile, mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { createClient, fileFingerprint, fingerprint, fingerprintFile, paragraphFingerprint } from "../node.mjs";
+
+const hex = data => createHash("sha256").update(data).digest("hex");
+const token = "1".repeat(64);
+const sections = [["Тестовая книга.", "Лена сказала: — Привет!"]];
+const book = await fingerprint(sections);
+const edits = { edits: [{ paragraph: 0, offset: 1, kind: "stress" }] };
+const scene = { schema: 1, events: [{ paragraph: 1, soundId: "door.close" }] };
+
+function packageWith(layers) {
+    const manifest = {};
+    const chunks = [];
+    for (const name of Object.keys(layers).sort()) {
+        const bytes = gzipSync(JSON.stringify(layers[name]), { level: 1 });
+        manifest[name] = { bytes: bytes.length, sha256: hex(bytes) };
+        chunks.push(bytes);
+    }
+    return {
+        revision: { revision: hex(JSON.stringify(manifest)), layers: manifest },
+        body: Buffer.concat(chunks),
+    };
+}
+
+test("canonical text, file bytes, and on-demand paragraphs use separate checksums", async () => {
+    const vectors = JSON.parse(await readFile(new URL("../fingerprint-vectors.json", import.meta.url), "utf8"));
+    for (const vector of vectors) assert.equal(await fingerprint(vector.sections), vector.sha256, vector.name);
+    assert.equal(new Set(vectors.map(vector => vector.sha256)).size, vectors.length - 1);
+    assert.equal(await paragraphFingerprint("Ещё.\r\n— Пока!"), await paragraphFingerprint("Ещё.\n— Пока!"));
+    assert.notEqual(await paragraphFingerprint("Ещё."), await paragraphFingerprint("Еще."));
+    assert.notEqual(await paragraphFingerprint("Да?"), await fingerprint([["Да?"]]));
+    await assert.rejects(() => fingerprint([["\ud800"]]), TypeError);
+    const dir = await mkdtemp(join(tmpdir(), "skaz-file-hash-"));
+    try {
+        const path = join(dir, "bytes");
+        await writeFile(path, "abc");
+        const expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert.equal(await fingerprintFile(path), expected);
+        assert.equal(await fileFingerprint(new TextEncoder().encode("abc")), expected);
+    } finally {
+        await rm(dir, { force: true, recursive: true });
+    }
+});
+
+test("data stays on device until enabled, and raw-text and audio-shaped uploads are rejected", async () => {
+    const client = createClient({ token, fetch: async () => assert.fail("unexpected network request") });
+    assert.deepEqual(await client.contribute({ enabled: false, sections, layers: { text: edits } }), { status: "disabled" });
+    await assert.rejects(() => client.submit(book, { text: { preparedText: "Book contents" } }), /not allowed|positional edits/);
+    await assert.rejects(() => client.submit(book, { scene: { schema: 1, audioBase64: "UklGRg==" } }), /not allowed|positional edits/);
+    await assert.rejects(() => client.submit(book, { text: { edits: [{ paragraph: 0, offset: 1, kind: "punctuation", value: "quote" }] } }), /edit value/);
+});
+
+test("older integrations can select known layers and preserve future layers byte for byte", async () => {
+    const unknown = { schema: 7, positions: [3] };
+    const active = packageWith({ "reader.future": unknown, scene });
+    const client = createClient({
+        token,
+        fetch: async (url, opts) => {
+            assert.equal(opts.headers.Authorization, "Bearer " + token);
+            assert.equal(opts.credentials, "omit");
+            if (opts.method === "PUT") {
+                assert.equal(opts.headers["If-Match"], `"${active.revision.revision}"`);
+                assert.match(opts.headers["X-Skaz-Layers"], /^reader.future=\d+,scene=\d+,text=\d+$/);
+                assert.deepEqual(Buffer.from(opts.body.subarray(0, active.body.length)), active.body);
+                assert.deepEqual(JSON.parse(gunzipSync(opts.body.subarray(active.body.length))), edits);
+                return Response.json({ status: "candidate" }, { status: 201 });
+            }
+            assert.match(url.pathname, /\/revisions\//);
+            return new Response(active.body);
+        },
+    });
+    assert.deepEqual(await client.download(book, active.revision, { wanted: ["scene"] }), { scene });
+    assert.deepEqual(await client.submit(book, { text: edits }, active.revision), { status: "candidate" });
+    await assert.rejects(() => client.download(book, { ...active.revision, revision: "f".repeat(64) }), /checksum/);
+});
+
+test("an unsupported changed layer cannot be voted through by an older reader", async () => {
+    const active = packageWith({ text: edits }).revision;
+    const candidate = packageWith({ text: edits, scene }).revision;
+    const client = createClient({ token, fetch: async (_url, opts) => {
+        assert.equal(opts.method, undefined);
+        return Response.json({ active, candidate });
+    } });
+    assert.deepEqual(await client.contribute({ enabled: true, sections, wanted: ["text"], compare: () => assert.fail() }),
+        { status: "unsupported" });
+});
