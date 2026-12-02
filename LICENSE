@@ -1,4 +1,4 @@
-Skaz Cloud Client and Integration License 1.0
+Skaz Cloud Client and Integration License 1.1
 
 This license covers the client source and documentation in this repository.
 The official Skaz Cloud service is the Skaz community database operated by
@@ -11,7 +11,11 @@ does not require publishing the reader's own source code.
 
 Reciprocal participation. When integrating with the official service, you
 must provide an informed opt-in covering downloads, contributions, and
-on-device checks. While participation is enabled, your integration must:
+on-device checks. A reader without verified working access to a paid hosted LLM
+may download annotations. An entered key, a local model, or a call that only
+lists models is insufficient verification. The reader must keep the provider
+key out of the community database. While participation is enabled and access
+has been verified, your integration must:
 
 1. Automatically offer the service compatible, newly prepared annotation
    packages or layers produced in the ordinary use of the reader, when
@@ -27,8 +31,8 @@ An integration may defer work for battery, network, or device constraints
 and skip data it has no right to share. It does not have to generate
 annotations that the reader would not otherwise prepare or evaluate layers
 it cannot reliably judge. Participation stops when the user turns it off.
-Providing a download-only mode for the official service does not satisfy this
-license. This condition applies to use of the official service, including
+A reader with verified access must not disable reciprocal participation while
+offering downloads from the official service. This condition applies to use of the official service, including
 an independent protocol implementation that accepts these access terms.
 It does not apply to use of these materials with a self-hosted service.
 

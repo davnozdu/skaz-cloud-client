@@ -51,6 +51,7 @@ test("canonical text, file bytes, and on-demand paragraphs use separate checksum
 test("data stays on device until enabled, and raw-text and audio-shaped uploads are rejected", async () => {
     const client = createClient({ token, fetch: async () => assert.fail("unexpected network request") });
     assert.deepEqual(await client.contribute({ enabled: false, sections, layers: { text: edits } }), { status: "disabled" });
+    assert.deepEqual(await client.contribute({ enabled: true, sections, layers: { text: edits } }), { status: "read-only" });
     await assert.rejects(() => client.submit(book, { text: { preparedText: "Book contents" } }), /not allowed|positional edits/);
     await assert.rejects(() => client.submit(book, { scene: { schema: 1, audioBase64: "UklGRg==" } }), /not allowed|positional edits/);
     await assert.rejects(() => client.submit(book, { text: { edits: [{ paragraph: 0, offset: 1, kind: "punctuation", value: "quote" }] } }), /edit value/);
@@ -87,7 +88,7 @@ test("an unsupported changed layer cannot be voted through by an older reader", 
         assert.equal(opts.method, undefined);
         return Response.json({ active, candidate });
     } });
-    assert.deepEqual(await client.contribute({ enabled: true, sections, wanted: ["text"], compare: () => assert.fail() }),
+    assert.deepEqual(await client.contribute({ enabled: true, eligible: true, sections, wanted: ["text"], compare: () => assert.fail() }),
         { status: "unsupported" });
 });
 

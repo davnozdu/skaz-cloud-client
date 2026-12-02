@@ -227,8 +227,9 @@ export function createClient({
     }
 
     // Invoke after local preparation and during an eligible book-open/background check.
-    async function contribute({ sections, layers, compare, enabled, signal, wanted }) {
+    async function contribute({ sections, layers, compare, enabled, eligible, signal, wanted }) {
         if (enabled !== true) return { status: "disabled" };
+        if (eligible !== true) return { status: "read-only" };
         const book = await fingerprint(sections);
         try {
             const state = await getBook(book, signal);
