@@ -110,3 +110,15 @@ test("participant enrollment and rotation pass separate credentials", async () =
         ["/v1/participants/rotate", replacement],
     ]);
 });
+
+test("Smart Book sync accepts recaps and rejects original paragraphs", async () => {
+    const recap = { schema: 1, skaz: 1, sections: [{ section: 0, parts: ["Краткое содержание."] }] };
+    const client = createClient({ token, fetch: async (_url, options) => {
+        assert.match(options.headers["X-Skaz-Layers"], /^smart=\d+$/);
+        assert.deepEqual(JSON.parse(gunzipSync(options.body)), recap);
+        return Response.json({ status: "active" }, { status: 201 });
+    } });
+    assert.equal((await client.submit(book, { smart: recap })).status, "active");
+    const unsafe = { ...recap, sections: [{ section: 0, parts: ["Краткое содержание."], paragraphs: sections[0] }] };
+    await assert.rejects(() => client.submit(book, { smart: unsafe }), /Invalid Smart Book recap/);
+});

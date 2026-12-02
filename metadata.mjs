@@ -37,6 +37,24 @@ export function assertShareableLayer(name, layer) {
         !Number.isSafeInteger(layer.schema) || layer.schema < 1) {
         throw new TypeError("An annotation layer requires a valid schema version");
     }
+    if (name === "smart") {
+        if (layer.schema !== 1 || Object.keys(layer).some(key => !["schema", "skaz", "sections"].includes(key)) ||
+            !Array.isArray(layer.sections) || !layer.sections.length) {
+            throw new TypeError("Smart Book must contain section recaps only");
+        }
+        const unique = new Set();
+        for (const section of layer.sections) {
+            if (!section || typeof section !== "object" || Object.keys(section).some(key => !["section","parts"].includes(key)) ||
+                !integer(section.section) || unique.has(section.section) || !Array.isArray(section.parts) ||
+                section.parts.length < 1 || section.parts.length > 12 ||
+                section.parts.some(part => typeof part !== "string" || !part.trim() || part.length > 480)) {
+                throw new TypeError("Invalid Smart Book recap");
+            }
+            unique.add(section.section);
+        }
+        checkMetadata(layer);
+        return;
+    }
     if (name !== "text") {
         checkMetadata(layer);
         return;

@@ -7,7 +7,7 @@
 На Node.js 22+:
 
 ```sh
-npm install https://codeload.github.com/davnozdu/skaz-cloud-client/tar.gz/refs/tags/v0.3.0
+npm install https://codeload.github.com/davnozdu/skaz-cloud-client/tar.gz/refs/tags/v0.4.0
 ```
 
 ```js
