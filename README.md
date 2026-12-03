@@ -1,22 +1,22 @@
 # Skaz Cloud Client
 
-Публичный JavaScript-модуль и [протокол](PROTOCOL.md) для подключения сторонних читалок к общей базе разметки Skaz. Протокол можно реализовать напрямую в Kotlin, Swift или другом языке. Серверный пилот работает по HTTPS. Доступ по отдельному Bearer-токену установки. Читалка создаёт и регистрирует его автоматически после согласия пользователя.
+Публичный JavaScript-модуль и [протокол](PROTOCOL.md) для подключения сторонних читалок к общей базе разметки Skaz. Протокол можно реализовать напрямую в Kotlin, Swift или другом языке. После согласия пользователя читалка автоматически регистрирует токен и открытый ключ своей установки. Для записи нужна подпись закрытым ключом установки.
 
 ## Подключение
 
 На Node.js 22+:
 
 ```sh
-npm install https://codeload.github.com/davnozdu/skaz-cloud-client/tar.gz/refs/tags/v0.4.0
+npm install https://codeload.github.com/davnozdu/skaz-cloud-client/tar.gz/refs/tags/v0.5.0
 ```
 
 ```js
-import { createClient, fingerprint, newParticipantToken } from "@skaz-cloud/client";
+import { createClient, createDeviceSigner, fingerprint, generateDeviceSigningKey, newParticipantToken } from "@skaz-cloud/client";
 
 if (participationEnabled) {
     // Создайте токен только один раз и сохраните его до первого запроса.
-    const token = await loadOrCreateSecureToken(newParticipantToken);
-    const cloud = createClient({ token });
+    const { token, keyPair } = await loadOrCreateCredentials(newParticipantToken, generateDeviceSigningKey);
+    const cloud = createClient({ token, signer: await createDeviceSigner(keyPair) });
     await cloud.enroll(); // при первом включении или повторе неудачной регистрации
     const key = await fingerprint(sections); // string[][], разделы с абзацами
     const saved = await cloud.getBook(key);
@@ -49,7 +49,7 @@ const result = await cloud.contribute({
 
 Арбитр получает локальные `sections` и два набора слоёв. Он возвращает `"approve"`, `"reject"` или `"abstain"`. Читалка сама выбирает спорные места и запускает свой арбитр. Если сервер занят или ревизия уже сменилась, оставьте подготовленные локально слои в очереди и повторите синхронизацию позже. При отключении участия отмените текущую сетевую задачу и остановите фоновые проверки.
 
-В браузерном приложении используйте `client.mjs` через ES Modules с Web Crypto и Streams. Храните токен в защищённом хранилище приложения. Пакет доступен через GitHub. Экспорт для Node использует асинхронный gzip уровня 9. Браузерный экспорт использует встроенный gzip и допускает свой компрессор через параметр `gzip`.
+В браузере храните пару `CryptoKey` в IndexedDB с помощью structured clone. В нативном приложении можно передать `signer` с функцией подписи из системного хранилища ключей. При обновлении со старой версии SDK зачислите новый токен вместе с ключом установки. При ротации токена сохраняйте ту же пару ключей. Пакет доступен через GitHub. Экспорт для Node использует асинхронный gzip уровня 9. Браузерный экспорт использует встроенный gzip и допускает свой компрессор через параметр `gzip`.
 
 ## Отпечатки
 

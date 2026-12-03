@@ -3,16 +3,42 @@ import assert from "node:assert/strict";
 import { readFile, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { createClient, fileFingerprint, fingerprint, fingerprintFile, paragraphFingerprint } from "../node.mjs";
+import { createClient, createDeviceSigner, generateDeviceSigningKey, fileFingerprint, fingerprint, fingerprintFile, paragraphFingerprint } from "../node.mjs";
 
 const hex = data => createHash("sha256").update(data).digest("hex");
 const token = "1".repeat(64);
+const signer = await createDeviceSigner(await generateDeviceSigningKey());
 const sections = [["Тестовая книга.", "Лена сказала: — Привет!"]];
 const book = await fingerprint(sections);
 const edits = { edits: [{ paragraph: 0, offset: 1, kind: "stress" }] };
 const scene = { schema: 1, events: [{ paragraph: 1, soundId: "door.close" }] };
+
+test("enrollment and upload sign the exact endpoint, token, body and headers", async () => {
+    const seen = new Set();
+    const key = createPublicKey({ key: Buffer.from(signer.publicKey, "base64url"), format: "der", type: "spki" });
+    const client = createClient({ token, signer, fetch: async (url, opts) => {
+        const headers = opts.headers;
+        const nonce = headers["X-Skaz-Nonce"];
+        const bodyHash = hex(opts.body ?? "");
+        assert.match(nonce, /^[0-9a-f]{32}$/);
+        assert(!seen.has(nonce));
+        seen.add(nonce);
+        assert.equal(headers["X-Skaz-Body-SHA256"], bodyHash);
+        const payload = ["skaz-sign-v1", "PUT", url.pathname, hex(token), headers["X-Skaz-Timestamp"], nonce,
+            bodyHash, headers["If-Match"] ?? "", headers["If-None-Match"] ?? "", headers["X-Skaz-Layers"] ?? "",
+            headers["X-Skaz-Next-Token"] ?? "", headers["X-Skaz-Public-Key"] ?? ""].join("\n");
+        assert(verify("sha256", Buffer.from(payload), { key, dsaEncoding: "ieee-p1363" },
+            Buffer.from(headers["X-Skaz-Signature"], "hex")));
+        return Response.json({ accepted: true }, { status: 201 });
+    } });
+    await client.enroll();
+    await client.submit(book, { text: edits });
+    assert.equal(seen.size, 2);
+    const readOnly = createClient({ token, fetch: async () => assert.fail("unsigned write reached the network") });
+    await assert.rejects(() => readOnly.submit(book, { text: edits }), /device signer/);
+});
 
 function packageWith(layers) {
     const manifest = {};
@@ -49,7 +75,7 @@ test("canonical text, file bytes, and on-demand paragraphs use separate checksum
 });
 
 test("data stays on device until enabled, and raw-text and audio-shaped uploads are rejected", async () => {
-    const client = createClient({ token, fetch: async () => assert.fail("unexpected network request") });
+    const client = createClient({ token, signer, fetch: async () => assert.fail("unexpected network request") });
     assert.deepEqual(await client.contribute({ enabled: false, sections, layers: { text: edits } }), { status: "disabled" });
     assert.deepEqual(await client.contribute({ enabled: true, sections, layers: { text: edits } }), { status: "read-only" });
     await assert.rejects(() => client.submit(book, { text: { preparedText: "Book contents" } }), /not allowed|positional edits/);
@@ -61,7 +87,7 @@ test("older integrations can select known layers and preserve future layers byte
     const unknown = { schema: 7, positions: [3] };
     const active = packageWith({ "reader.future": unknown, scene });
     const client = createClient({
-        token,
+        token, signer,
         fetch: async (url, opts) => {
             assert.equal(opts.headers.Authorization, "Bearer " + token);
             assert.equal(opts.credentials, "omit");
@@ -84,7 +110,7 @@ test("older integrations can select known layers and preserve future layers byte
 test("an unsupported changed layer cannot be voted through by an older reader", async () => {
     const active = packageWith({ text: edits }).revision;
     const candidate = packageWith({ text: edits, scene }).revision;
-    const client = createClient({ token, fetch: async (_url, opts) => {
+    const client = createClient({ token, signer, fetch: async (_url, opts) => {
         assert.equal(opts.method, undefined);
         return Response.json({ active, candidate });
     } });
@@ -96,7 +122,7 @@ test("participant enrollment and rotation pass separate credentials", async () =
     const { newParticipantToken } = await import("../client.mjs");
     const replacement = newParticipantToken();
     const seen = [];
-    const client = createClient({ token, fetch: async (url, opts) => {
+    const client = createClient({ token, signer, fetch: async (url, opts) => {
         assert.equal(opts.headers.Authorization, "Bearer " + token);
         assert.equal(opts.method, "PUT");
         seen.push([url.pathname, opts.headers["X-Skaz-Next-Token"]]);
@@ -113,7 +139,7 @@ test("participant enrollment and rotation pass separate credentials", async () =
 
 test("Smart Book sync accepts recaps and rejects original paragraphs", async () => {
     const recap = { schema: 1, skaz: 1, sections: [{ section: 0, parts: ["Краткое содержание."] }] };
-    const client = createClient({ token, fetch: async (_url, options) => {
+    const client = createClient({ token, signer, fetch: async (_url, options) => {
         assert.match(options.headers["X-Skaz-Layers"], /^smart=\d+$/);
         assert.deepEqual(JSON.parse(gunzipSync(options.body)), recap);
         return Response.json({ status: "active" }, { status: 201 });

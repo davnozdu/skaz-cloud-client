@@ -98,6 +98,31 @@ export function newParticipantToken() {
         byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+const signedHeaders = ["If-Match", "If-None-Match", "X-Skaz-Layers", "X-Skaz-Next-Token", "X-Skaz-Public-Key"];
+
+export async function generateDeviceSigningKey() {
+    return crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+}
+
+export async function createDeviceSigner(keyPair) {
+    const exported = new Uint8Array(await crypto.subtle.exportKey("spki", keyPair.publicKey));
+    const publicKey = btoa(String.fromCharCode(...exported)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return { publicKey, sign: bytes => crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keyPair.privateKey, bytes) };
+}
+
+async function signatureHeaders(signer, token, method, path, headers, body) {
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        byte => byte.toString(16).padStart(2, "0")).join("");
+    const hash = await sha256(typeof body === "string" ? encoder.encode(body) : body ?? new Uint8Array());
+    const canonical = ["skaz-sign-v1", method, path, await sha256(encoder.encode(token)),
+        timestamp, nonce, hash, ...signedHeaders.map(header => headers?.[header] ?? "")].join("\n");
+    const signature = new Uint8Array(await signer.sign(encoder.encode(canonical)));
+    if (signature.length !== 64) throw new TypeError("Expected a raw P-256 signature");
+    return { "X-Skaz-Timestamp": timestamp, "X-Skaz-Nonce": nonce, "X-Skaz-Body-SHA256": hash,
+        "X-Skaz-Signature": Array.from(signature, byte => byte.toString(16).padStart(2, "0")).join("") };
+}
+
 export class CloudError extends Error {
     constructor(status) {
         super(`Skaz Cloud returned HTTP ${status}`);
@@ -106,7 +131,7 @@ export class CloudError extends Error {
 }
 
 export function createClient({
-    token, origin = "https://skaz-cloud.davnozdu.workers.dev", fetch: fetcher = globalThis.fetch,
+    token, signer, origin = "https://skaz-cloud.davnozdu.workers.dev", fetch: fetcher = globalThis.fetch,
     gzip = bytes => collect(new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip")), maxPackage),
 }) {
     if (typeof token !== "string" || !hash.test(token)) throw new TypeError("A participant token is required");
@@ -117,11 +142,16 @@ export function createClient({
     }
 
     async function request(path, { headers, ...options } = {}, missing = false) {
+        let signed;
+        if (options.method === "PUT") {
+            if (!signer) throw new TypeError("A device signer is required for cloud writes");
+            signed = await signatureHeaders(signer, token, options.method, path, headers, options.body);
+        }
         const response = await fetcher(new URL(path, base.origin), {
             ...options, credentials: "omit", redirect: "error", cache: "no-store",
             headers: {
                 ...(globalThis.process?.versions?.node ? { "User-Agent": "Skaz-Cloud-Client/0.1" } : {}),
-                ...headers, Authorization: "Bearer " + token,
+                ...headers, ...signed, Authorization: "Bearer " + token,
             },
         });
         if (missing && response.status === 404) return null;
@@ -130,7 +160,8 @@ export function createClient({
     }
 
     async function enroll(signal) {
-        return (await request("/v1/participants/self", { method: "PUT", signal })).json();
+        return (await request("/v1/participants/self", { method: "PUT", signal,
+            headers: { "X-Skaz-Public-Key": signer?.publicKey } })).json();
     }
 
     async function rotate(nextToken, signal) {
