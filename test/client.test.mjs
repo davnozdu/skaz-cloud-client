@@ -54,6 +54,33 @@ function packageWith(layers) {
     };
 }
 
+test("contribution reports a private first draft as pending", async () => {
+    const cloud = createClient({ token, signer, fetch: async (_url, request) => {
+        if (!request.method) return new Response(null, { status: 404 });
+        assert.equal(request.headers["If-None-Match"], "*");
+        return Response.json({ status: "pending" }, { status: 201 });
+    } });
+    assert.deepEqual(await cloud.contribute({ enabled: true, eligible: true, sections, layers: { text: edits } }),
+        { status: "pending" });
+});
+
+test("automatic contribution offers new layers before differing existing layers", async () => {
+    const active = packageWith({ text: edits });
+    const cloud = createClient({ token, signer, fetch: async (url, request) => {
+        if (request.method === "PUT") {
+            assert.equal(request.headers["If-Match"], `"${active.revision.revision}"`);
+            const lengths = Object.fromEntries(request.headers["X-Skaz-Layers"].split(",").map(item => item.split("=")));
+            assert.deepEqual(Buffer.from(request.body.subarray(Number(lengths.scene))), active.body);
+            return Response.json({ status: "candidate" }, { status: 201 });
+        }
+        if (url.pathname.includes("/revisions/")) return new Response(active.body);
+        return Response.json({ active: active.revision, candidate: null });
+    } });
+    const changed = { edits: [{ paragraph: 0, offset: 4, kind: "stress" }] };
+    assert.deepEqual(await cloud.contribute({ enabled: true, eligible: true, sections, layers: { text: changed, scene } }),
+        { status: "candidate" });
+});
+
 test("batch and combined downloads each take one request and preserve integrity checks", async () => {
     const saved = packageWith({ text: edits, scene });
     const record = { active: saved.revision, candidate: null };

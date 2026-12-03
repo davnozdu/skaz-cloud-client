@@ -304,7 +304,10 @@ export function createClient({
                 return { status: "voted" };
             }
             if (!layers) return { status: "no-local-layers" };
-            return await submit(book, layers, state?.active, signal);
+            if (!state) return await submit(book, layers, null, signal);
+            // Propose new layers while keeping the already confirmed metadata byte for byte.
+            const additions = Object.entries(layers).filter(([name]) => !Object.hasOwn(state.active.layers, name));
+            return await submit(book, additions.length ? Object.fromEntries(additions) : layers, state.active, signal);
         } catch (error) {
             if (error instanceof CloudError && [409, 412].includes(error.status)) return { status: "conflict" };
             throw error;
