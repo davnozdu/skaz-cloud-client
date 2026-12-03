@@ -28,13 +28,16 @@ test("enrollment and upload sign the exact endpoint, token, body and headers", a
         assert.equal(headers["X-Skaz-Body-SHA256"], bodyHash);
         const payload = ["skaz-sign-v1", "PUT", url.pathname, hex(token), headers["X-Skaz-Timestamp"], nonce,
             bodyHash, headers["If-Match"] ?? "", headers["If-None-Match"] ?? "", headers["X-Skaz-Layers"] ?? "",
-            headers["X-Skaz-Next-Token"] ?? "", headers["X-Skaz-Public-Key"] ?? ""].join("\n");
+            headers["X-Skaz-Next-Token"] ?? "", headers["X-Skaz-Public-Key"] ?? "",
+            ...(headers["X-Skaz-Model-Sources"] ? [headers["X-Skaz-Model-Sources"]] : [])].join("\n");
         assert(verify("sha256", Buffer.from(payload), { key, dsaEncoding: "ieee-p1363" },
             Buffer.from(headers["X-Skaz-Signature"], "hex")));
         return Response.json({ accepted: true }, { status: 201 });
     } });
     await client.enroll();
-    await client.submit(book, { text: edits });
+    await client.submit(book, { text: edits }, null, undefined, { modelSources: {
+        text: { provider: "deepseek", model: "example-future-model", pipeline: "text-v1" },
+    } });
     assert.equal(seen.size, 2);
     const readOnly = createClient({ token, fetch: async () => assert.fail("unsigned write reached the network") });
     await assert.rejects(() => readOnly.submit(book, { text: edits }), /device signer/);
@@ -71,13 +74,15 @@ test("automatic contribution offers new layers before differing existing layers"
             assert.equal(request.headers["If-Match"], `"${active.revision.revision}"`);
             const lengths = Object.fromEntries(request.headers["X-Skaz-Layers"].split(",").map(item => item.split("=")));
             assert.deepEqual(Buffer.from(request.body.subarray(Number(lengths.scene))), active.body);
+            assert.deepEqual(JSON.parse(request.headers["X-Skaz-Model-Sources"]), { scene: { provider: "google", model: "example-model" } });
             return Response.json({ status: "candidate" }, { status: 201 });
         }
         if (url.pathname.includes("/revisions/")) return new Response(active.body);
         return Response.json({ active: active.revision, candidate: null });
     } });
     const changed = { edits: [{ paragraph: 0, offset: 4, kind: "stress" }] };
-    assert.deepEqual(await cloud.contribute({ enabled: true, eligible: true, sections, layers: { text: changed, scene } }),
+    assert.deepEqual(await cloud.contribute({ enabled: true, eligible: true, sections, layers: { text: changed, scene },
+        modelSources: { text: { provider: "openai", model: "first-model" }, scene: { provider: "google", model: "example-model" } } }),
         { status: "candidate" });
 });
 

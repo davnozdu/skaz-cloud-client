@@ -11,7 +11,7 @@
 На Node.js 22+:
 
 ```sh
-npm install https://codeload.github.com/davnozdu/skaz-cloud-client/tar.gz/refs/tags/v0.7.1
+npm install https://codeload.github.com/davnozdu/skaz-cloud-client/tar.gz/refs/tags/v0.8.0
 ```
 
 ```js
@@ -46,6 +46,7 @@ const result = await cloud.contribute({
     eligible: verifiedPaidCloudAccess,
     sections,
     layers: newlyPreparedShareableLayers, // либо undefined при простом открытии книги
+    modelSources: knownModelSources, // необязательно, по ключу слоя
     compare: compareWithOnDeviceEvaluator, // либо undefined, если арбитр недоступен
     wanted: ["text", "dialogue"], // типы слоёв, которые арбитр умеет оценивать
     signal: controller.signal,

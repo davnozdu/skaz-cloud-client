@@ -99,6 +99,7 @@ export function newParticipantToken() {
 }
 
 const signedHeaders = ["If-Match", "If-None-Match", "X-Skaz-Layers", "X-Skaz-Next-Token", "X-Skaz-Public-Key"];
+const sourceHeader = "X-Skaz-Model-Sources";
 
 export async function generateDeviceSigningKey() {
     return crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
@@ -115,12 +116,37 @@ async function signatureHeaders(signer, token, method, path, headers, body) {
     const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)),
         byte => byte.toString(16).padStart(2, "0")).join("");
     const hash = await sha256(typeof body === "string" ? encoder.encode(body) : body ?? new Uint8Array());
+    const sources = headers?.[sourceHeader];
     const canonical = ["skaz-sign-v1", method, path, await sha256(encoder.encode(token)),
-        timestamp, nonce, hash, ...signedHeaders.map(header => headers?.[header] ?? "")].join("\n");
+        timestamp, nonce, hash, ...signedHeaders.map(header => headers?.[header] ?? ""),
+        ...(sources === undefined ? [] : [sources])].join("\n");
     const signature = new Uint8Array(await signer.sign(encoder.encode(canonical)));
     if (signature.length !== 64) throw new TypeError("Expected a raw P-256 signature");
     return { "X-Skaz-Timestamp": timestamp, "X-Skaz-Nonce": nonce, "X-Skaz-Body-SHA256": hash,
         "X-Skaz-Signature": Array.from(signature, byte => byte.toString(16).padStart(2, "0")).join("") };
+}
+
+function modelSourcesHeader(sources, changed) {
+    if (sources == null) return {};
+    if (typeof sources !== "object" || Array.isArray(sources)) throw new TypeError("Expected model sources by layer");
+    const selected = Object.create(null);
+    for (const layer of changed) {
+        if (!Object.hasOwn(sources, layer)) continue;
+        const source = sources[layer];
+        if (!source || typeof source !== "object" || Array.isArray(source) ||
+            Object.keys(source).some(key => !["provider", "model", "pipeline"].includes(key)) ||
+            typeof source.provider !== "string" || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(source.provider) ||
+            typeof source.model !== "string" || source.model.length > 128 ||
+            !/^[A-Za-z0-9][A-Za-z0-9._+@-]*(?:[:/][A-Za-z0-9][A-Za-z0-9._+@-]*){0,3}$/.test(source.model) ||
+            (source.pipeline !== undefined && (typeof source.pipeline !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}$/.test(source.pipeline)))) {
+            throw new TypeError("Invalid model source");
+        }
+        selected[layer] = { provider: source.provider, model: source.model, ...(source.pipeline && { pipeline: source.pipeline }) };
+    }
+    if (!Object.keys(selected).length) return {};
+    const value = JSON.stringify(selected);
+    if (value.length > 2048) throw new TypeError("Model sources exceed the size limit");
+    return { [sourceHeader]: value };
 }
 
 export class CloudError extends Error {
@@ -243,14 +269,14 @@ export function createClient({
     }
 
     // Only pass layers newly prepared locally and authorized for sharing.
-    async function submit(book, layers, active = null, signal) {
+    async function submit(book, layers, active = null, signal, { modelSources } = {}) {
         if (!hash.test(book) || (active && !hash.test(active.revision))) throw new TypeError("Invalid fingerprint");
         const entries = layerEntries(layers);
         for (const [name, layer] of entries) assertShareableLayer(name, layer);
         const previous = active ? await readPackage(book, active, signal, entries.map(([name]) => name))
             : { data: {}, segments: {} };
         const merged = Object.assign(Object.create(null), previous.segments);
-        let changed = false;
+        const changed = [];
         for (const [name, layer] of entries) {
             const serialized = stableJson(layer);
             if (Object.hasOwn(previous.data, name) && serialized === stableJson(previous.data[name])) continue;
@@ -258,9 +284,9 @@ export function createClient({
             if (source.byteLength > maxLayer) throw new Error("Annotation layer exceeds the size limit");
             merged[name] = await gzip(source);
             if (!(merged[name] instanceof Uint8Array)) throw new TypeError("gzip must return a Uint8Array");
-            changed = true;
+            changed.push(name);
         }
-        if (!changed) return { status: "unchanged", revision: active.revision };
+        if (!changed.length) return { status: "unchanged", revision: active.revision };
         const combined = layerEntries(merged);
         if (combined.reduce((size, [, bytes]) => size + bytes.byteLength, 0) > maxPackage) {
             throw new Error("Combined package exceeds the size limit");
@@ -270,6 +296,7 @@ export function createClient({
             "Content-Type": "application/octet-stream",
             "X-Skaz-Layers": combined.map(([name, bytes]) => `${name}=${bytes.byteLength}`).join(","),
             ...(active ? { "If-Match": `"${active.revision}"` } : { "If-None-Match": "*" }),
+            ...modelSourcesHeader(modelSources, changed),
         };
         return (await request(`/v1/books/${book}`, { method: "PUT", headers, body, signal })).json();
     }
@@ -283,7 +310,7 @@ export function createClient({
     }
 
     // Invoke after local preparation and during an eligible book-open/background check.
-    async function contribute({ sections, layers, compare, enabled, eligible, signal, wanted }) {
+    async function contribute({ sections, layers, compare, enabled, eligible, signal, wanted, modelSources }) {
         if (enabled !== true) return { status: "disabled" };
         if (eligible !== true) return { status: "read-only" };
         const book = await fingerprint(sections);
@@ -304,10 +331,10 @@ export function createClient({
                 return { status: "voted" };
             }
             if (!layers) return { status: "no-local-layers" };
-            if (!state) return await submit(book, layers, null, signal);
+            if (!state) return await submit(book, layers, null, signal, { modelSources });
             // Propose new layers while keeping the already confirmed metadata byte for byte.
             const additions = Object.entries(layers).filter(([name]) => !Object.hasOwn(state.active.layers, name));
-            return await submit(book, additions.length ? Object.fromEntries(additions) : layers, state.active, signal);
+            return await submit(book, additions.length ? Object.fromEntries(additions) : layers, state.active, signal, { modelSources });
         } catch (error) {
             if (error instanceof CloudError && [409, 412].includes(error.status)) return { status: "conflict" };
             throw error;
