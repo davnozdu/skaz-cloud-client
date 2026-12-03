@@ -8,6 +8,8 @@
 | `PUT /v1/participants/self` | Регистрирует Bearer-токен после согласия пользователя. Без тела, повтор до истечения токена безопасен |
 | `PUT /v1/participants/rotate` | Принимает действующий или недавно истёкший Bearer и `X-Skaz-Next-Token`. Замена сохраняет идентификатор участника |
 | `GET /v1/books/{key}` | `{active, candidate}`, HTTP 404 при отсутствии записи. `candidate` может быть `null` |
+| `GET /v1/books?keys={key},{key}` | Манифесты по 1–16 различным точным ключам. Ответ `{books: { [key]: {active, candidate} или null }}`. Тела пакетов не передаются |
+| `GET /v1/books/{key}/active` | Сжатый активный пакет и ETag. Заголовок `X-Skaz-Record` содержит JSON `{active, candidate}`. HTTP 404 при отсутствии книги |
 | `GET /v1/books/{key}/revisions/{revision}` | Бинарный пакет, `X-Skaz-Layers` и ETag. Допускает `If-None-Match` |
 | `PUT /v1/books/{key}` | Первая версия с `If-None-Match: *`, кандидат с `If-Match: "<active-revision>"` |
 | `PUT /v1/books/{key}/revisions/{revision}/vote` | JSON `{base, round, verdict}`, где вердикт — `approve` или `reject`. При неуверенности не отправляйте голос |

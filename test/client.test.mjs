@@ -54,6 +54,34 @@ function packageWith(layers) {
     };
 }
 
+test("batch and combined downloads each take one request and preserve integrity checks", async () => {
+    const saved = packageWith({ text: edits, scene });
+    const record = { active: saved.revision, candidate: null };
+    const missing = await fingerprint([["Missing"]]);
+    let calls = 0;
+    const cloud = createClient({ token, fetch: async url => {
+        calls++;
+        if (url.pathname === "/v1/books") {
+            assert.equal(url.searchParams.get("keys"), `${book},${missing}`);
+            return Response.json({ books: { [book]: record, [missing]: null } });
+        }
+        if (url.pathname === `/v1/books/${book}/active`) return new Response(saved.body, {
+            headers: { "X-Skaz-Record": JSON.stringify(record) },
+        });
+        assert.equal(url.pathname, `/v1/books/${missing}/active`);
+        return new Response(null, { status: 404 });
+    } });
+    assert.deepEqual(await cloud.getBooks([book, missing]), { [book]: record, [missing]: null });
+    assert.deepEqual(await cloud.getActive(book, { wanted: ["text"] }), { record, layers: { text: edits } });
+    assert.equal(await cloud.getActive(missing), null);
+    await assert.rejects(() => cloud.getBooks([book, book]), TypeError);
+    assert.equal(calls, 3);
+    const damaged = createClient({ token, fetch: async () => new Response(new Uint8Array(saved.body.length), {
+        headers: { "X-Skaz-Record": JSON.stringify(record) },
+    }) });
+    await assert.rejects(() => damaged.getActive(book), /checksum/);
+});
+
 test("canonical text, file bytes, and on-demand paragraphs use separate checksums", async () => {
     const vectors = JSON.parse(await readFile(new URL("../fingerprint-vectors.json", import.meta.url), "utf8"));
     for (const vector of vectors) assert.equal(await fingerprint(vector.sections), vector.sha256, vector.name);

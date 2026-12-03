@@ -7,7 +7,7 @@
 На Node.js 22+:
 
 ```sh
-npm install https://codeload.github.com/davnozdu/skaz-cloud-client/tar.gz/refs/tags/v0.5.0
+npm install https://codeload.github.com/davnozdu/skaz-cloud-client/tar.gz/refs/tags/v0.6.0
 ```
 
 ```js
@@ -19,14 +19,15 @@ if (participationEnabled) {
     const cloud = createClient({ token, signer: await createDeviceSigner(keyPair) });
     await cloud.enroll(); // при первом включении или повторе неудачной регистрации
     const key = await fingerprint(sections); // string[][], разделы с абзацами
-    const saved = await cloud.getBook(key);
+    const saved = await cloud.getActive(key);
     if (saved) {
-        const layers = await cloud.download(key, saved.active);
         // Проверьте координаты правок и ссылки на персонажей перед применением.
-        applyValidatedLayers(sections, layers);
+        applyValidatedLayers(sections, saved.layers);
     }
 }
 ```
+
+`getActive(key, { wanted, signal })` возвращает активный пакет и манифест одним запросом либо `null`. Для фоновой сверки используйте `getBooks(keys, signal)`. Он возвращает манифесты по списку из 1–16 хэшей, а значения для отсутствующих книг равны `null`. Скачивайте изменившиеся ревизии по необходимости. Используйте локальный кэш и учитывайте `CloudError.retryAfter` в секундах при HTTP 429.
 
 Для замены после 28 дней создайте новый случайный токен, сохраните его как ожидающий и вызовите
 `cloud.rotate(nextToken)`. После подтверждения сделайте новый токен основным. При сетевой ошибке

@@ -124,9 +124,10 @@ async function signatureHeaders(signer, token, method, path, headers, body) {
 }
 
 export class CloudError extends Error {
-    constructor(status) {
+    constructor(status, retryAfter) {
         super(`Skaz Cloud returned HTTP ${status}`);
         this.status = status;
+        if (retryAfter && /^\d+$/.test(retryAfter)) this.retryAfter = Number(retryAfter);
     }
 }
 
@@ -155,7 +156,7 @@ export function createClient({
             },
         });
         if (missing && response.status === 404) return null;
-        if (!response.ok) throw new CloudError(response.status);
+        if (!response.ok) throw new CloudError(response.status, response.headers.get("Retry-After"));
         return response;
     }
 
@@ -176,7 +177,20 @@ export function createClient({
         return response ? response.json() : null;
     }
 
-    async function readPackage(book, revision, signal, wanted) {
+    async function getBooks(books, signal) {
+        if (!Array.isArray(books) || books.length < 1 || books.length > 16 ||
+            new Set(books).size !== books.length || books.some(book => typeof book !== "string" || !hash.test(book))) {
+            throw new TypeError("Expected between 1 and 16 distinct book fingerprints");
+        }
+        const response = await request(`/v1/books?keys=${books.join(",")}`, { signal });
+        const { books: found } = await response.json();
+        if (!found || Object.keys(found).length !== books.length || books.some(book => !Object.hasOwn(found, book))) {
+            throw new Error("Invalid Skaz Cloud batch response");
+        }
+        return found;
+    }
+
+    async function readPackage(book, revision, signal, wanted, response) {
         const entries = layerEntries(revision.layers);
         let total = 0;
         for (const [, layer] of entries) {
@@ -194,7 +208,7 @@ export function createClient({
             throw new Error("Invalid Skaz Cloud revision checksum");
         }
 
-        const response = await request(revisionPath(book, revision.revision), { signal });
+        response ??= await request(revisionPath(book, revision.revision), { signal });
         const bytes = await collect(response.body, total);
         if (bytes.length !== total) throw new Error("Truncated Skaz Cloud package");
         const segments = Object.create(null);
@@ -215,6 +229,17 @@ export function createClient({
 
     async function download(book, revision, { signal, wanted } = {}) {
         return { ...(await readPackage(book, revision, signal, wanted)).data };
+    }
+
+    async function getActive(book, { signal, wanted } = {}) {
+        if (typeof book !== "string" || !hash.test(book)) throw new TypeError("Invalid book fingerprint");
+        const response = await request(`/v1/books/${book}/active`, { signal }, true);
+        if (!response) return null;
+        const header = response.headers.get("X-Skaz-Record");
+        if (!header || header.length > 8192) throw new Error("Invalid Skaz Cloud record");
+        const record = JSON.parse(header);
+        const { data } = await readPackage(book, record.active, signal, wanted, response);
+        return { record, layers: { ...data } };
     }
 
     // Only pass layers newly prepared locally and authorized for sharing.
@@ -285,5 +310,5 @@ export function createClient({
             throw error;
         }
     }
-    return { enroll, rotate, getBook, download, submit, vote, contribute };
+    return { enroll, rotate, getBook, getBooks, getActive, download, submit, vote, contribute };
 }
