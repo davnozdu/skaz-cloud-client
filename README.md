@@ -1,5 +1,7 @@
 # Skaz Cloud Client
 
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=github&logoColor=white)](https://github.com/sponsors/davnozdu)
+
 Публичный JavaScript-модуль и [протокол](PROTOCOL.md) для подключения сторонних читалок к общей базе разметки Skaz. Протокол можно реализовать напрямую в Kotlin, Swift или другом языке. После согласия пользователя читалка автоматически регистрирует токен и открытый ключ своей установки. Для записи нужна подпись закрытым ключом установки.
 
 [Как работает Skaz Cloud](docs/how-it-works.md) — кратко о поиске, подтверждении и улучшении разметки.
@@ -72,3 +74,13 @@ const result = await cloud.contribute({
 ## Расширение формата
 
 Один API принимает текст, диалоги, локации, звуковые события, фон, подачу и будущие слои. Полный список и правила совместимости приведены в [протоколе](PROTOCOL.md). Читалка может передать `{ wanted: ["text", "dialogue"] }` в `download`, чтобы проверять целостность пакета целиком, а распаковывать только знакомые слои. При отправке своих слоёв SDK сохраняет остальные без изменений.
+
+## Поддержать проект
+
+Проект делается один, в свободное время и бесплатно. Если он сэкономил вам время —
+можно отблагодарить:
+
+- **GitHub Sponsors**: https://github.com/sponsors/davnozdu — разово или ежемесячно
+- **PayPal**: https://paypal.me/davnozdu
+
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=github&logoColor=white)](https://github.com/sponsors/davnozdu)
